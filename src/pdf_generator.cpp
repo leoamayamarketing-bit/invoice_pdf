@@ -1,220 +1,415 @@
-/**
- * @file    pdf_generator.cpp
- * @brief   Implementación del generador de facturas PDF
- * @author  Proyecto Factura PDF
- * @date    2024
- *
- * Implementa la función generateInvoice() declarada en pdf_generator.h.
- * Utiliza la API de libharu (libhpdf) para construir un documento PDF
- * profesional con imágenes, texto formateado y layout preciso.
- *
- * Flujo de trabajo:
- *   1. Crear el documento PDF con HPDF_New()
- *   2. Agregar una página con HPDF_AddPage()
- *   3. Cargar la fuente tipográfica Helvetica
- *   4. Cargar las imágenes PNG (logo y fondo)
- *   5. Dibujar el fondo en toda la página
- *   6. Dibujar el logo en la posición deseada
- *   7. Escribir los datos de la factura usando el sistema de texto
- *   8. Guardar el documento en un archivo
- *   9. Liberar los recursos con HPDF_Free()
- */
-
 #include <iostream>
+#include <iomanip>
+#include <sstream>
+#include <ctime>
+#include <cmath>
 #include <hpdf.h>
 #include "pdf_generator.h"
+#include "invoice.h"
 
-/**
- * @brief   Genera una factura en formato PDF con diseño profesional
- *
- * @param filename  Nombre del archivo PDF de salida
- * @param logoPath  Ruta al archivo PNG del logo
- * @param bgPath    Ruta al archivo PNG del fondo
- * @return true en éxito, false en caso de error
- *
- * La función sigue una secuencia estricta de inicialización:
- * primero el documento, luego la página, la fuente, las imágenes
- * y finalmente el contenido textual. Cada paso valida el resultado
- * antes de continuar, liberando recursos si algo falla.
- */
-bool generateInvoice(const std::string& filename,
-                     const std::string& logoPath,
-                     const std::string& bgPath) {
+static std::string formatCurrency(double value) {
+    std::ostringstream oss;
+    oss << "$ " << std::fixed << std::setprecision(2) << value;
+    return oss.str();
+}
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 1: Crear el objeto PDF principal
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_New() recibe dos punteros:
-    //   - Primer parámetro: función de callback para errores (NULL = default)
-    //   - Segundo parámetro: dato de usuario para el callback (NULL = ninguno)
-    // Devuelve NULL si no hay memoria suficiente o falla la inicialización.
+static std::string generateInvoiceNumber(const InvoiceData& inv) {
+    return inv.pointOfSale + "-" + inv.invoiceNumber;
+}
+
+bool generateInvoicePDF(const InvoiceData& invoice, const PageLayout& layout) {
+    // ── Crear documento ──────────────────────────────────────────
     HPDF_Doc pdf = HPDF_New(NULL, NULL);
     if (!pdf) {
-        std::cerr << "ERROR: No se pudo crear el objeto PDF\n";
+        std::cerr << "ERROR: No se pudo crear el documento PDF\n";
         return false;
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 2: Agregar una página al documento
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_AddPage() crea una nueva página con tamaño por defecto (carta).
-    // Devuelve NULL si el documento no es válido o no hay memoria.
+    // ── Página ──────────────────────────────────────────────────
     HPDF_Page page = HPDF_AddPage(pdf);
     if (!page) {
-        std::cerr << "ERROR: No se pudo crear una nueva página\n";
+        std::cerr << "ERROR: No se pudo crear la pagina\n";
         HPDF_Free(pdf);
         return false;
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 3: Cargar la fuente tipográfica
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_GetFont() carga una fuente predefinida del PDF.
-    //   - "Helvetica": fuente estándar sin serifas (siempre disponible)
-    //   - Segundo parámetro: codificación (NULL = ISO Latin-1)
-    // Helvetica es una de las 14 fuentes base del PDF que no requieren
-    // incrustación, garantizando compatibilidad universal.
-    HPDF_Font font = HPDF_GetFont(pdf, "Helvetica", NULL);
-    if (!font) {
-        std::cerr << "ERROR: No se pudo obtener la fuente\n";
+    HPDF_Page_SetWidth(page, layout.pageW);
+    HPDF_Page_SetHeight(page, layout.pageH);
+
+    double m = layout.margin;
+    double y = layout.pageH - m;
+
+    // ── Fuentes ─────────────────────────────────────────────────
+    HPDF_Font fontNorm = HPDF_GetFont(pdf, "Helvetica", NULL);
+    HPDF_Font fontBold = HPDF_GetFont(pdf, "Helvetica-Bold", NULL);
+    HPDF_Font fontSmall = HPDF_GetFont(pdf, "Helvetica", NULL);
+
+    if (!fontNorm || !fontBold) {
+        std::cerr << "ERROR: No se pudo cargar la fuente\n";
         HPDF_Free(pdf);
         return false;
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 4: Cargar la imagen del logo de la empresa
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_LoadPngImageFromFile() carga una imagen PNG desde el disco.
-    // El archivo debe existir y ser un PNG válido.
-    // La imagen se almacena internamente en el documento PDF.
-    HPDF_Image image_logo = HPDF_LoadPngImageFromFile(pdf, logoPath.c_str());
-    if (!image_logo) {
-        std::cerr << "ERROR: No se pudo cargar la imagen del logo\n";
-        HPDF_Free(pdf);
-        return false;
+    // ── Fondo (si existe) ───────────────────────────────────────
+    if (!invoice.company.bgPath.empty()) {
+        HPDF_Image bg = HPDF_LoadPngImageFromFile(pdf, invoice.company.bgPath.c_str());
+        if (bg) {
+            HPDF_Page_DrawImage(page, bg, 0, 0,
+                                HPDF_Image_GetWidth(bg),
+                                HPDF_Image_GetHeight(bg));
+        }
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 5: Cargar la imagen de fondo de la factura
-    // ─────────────────────────────────────────────────────────────
-    // Similar al logo, pero esta imagen se usará como fondo de página
-    // ocupando todo el espacio disponible.
-    HPDF_Image image_background = HPDF_LoadPngImageFromFile(pdf, bgPath.c_str());
-    if (!image_background) {
-        std::cerr << "ERROR: No se pudo cargar la imagen de fondo\n";
-        HPDF_Free(pdf);
-        return false;
+    // ═════════════════════════════════════════════════════════════
+    //  ENCABEZADO: Logo + Datos del emisor
+    // ═════════════════════════════════════════════════════════════
+
+    // Logo
+    if (!invoice.company.logoPath.empty()) {
+        HPDF_Image logo = HPDF_LoadPngImageFromFile(pdf, invoice.company.logoPath.c_str());
+        if (logo) {
+            HPDF_Page_DrawImage(page, logo, m, y - 55, 55, 55);
+        }
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 6: Configurar fuente y tamaño del texto
-    // ─────────────────────────────────────────────────────────────
-    // Establece la fuente activa y el tamaño en puntos para todas las
-    // operaciones de texto subsiguientes en esta página.
-    // 12 puntos es un tamaño estándar para cuerpo de texto en facturas.
-    HPDF_Page_SetFontAndSize(page, font, 12);
-
-    // ─────────────────────────────────────────────────────────────
-    // Paso 7: Dibujar la imagen de fondo
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_Page_DrawImage() dibuja una imagen en las coordenadas (x, y)
-    // especificadas, escalándola al ancho y alto indicados.
-    // Se coloca en la esquina inferior izquierda (0, 0) con su tamaño
-    // original para que cubra toda la página.
-    HPDF_REAL background_width = HPDF_Image_GetWidth(image_background);
-    HPDF_REAL background_height = HPDF_Image_GetHeight(image_background);
-    HPDF_Page_DrawImage(page, image_background, 0, 0,
-                        background_width, background_height);
-
-    // ─────────────────────────────────────────────────────────────
-    // Paso 8: Dibujar el logo de la empresa
-    // ─────────────────────────────────────────────────────────────
-    // El logo se coloca en la posición (50, 700) con un tamaño fijo
-    // de 64x64 puntos, en la zona superior izquierda de la página.
-    // Nota: El sistema de coordenadas de PDF tiene el origen (0, 0)
-    // en la esquina inferior izquierda. Y crece hacia arriba.
-    HPDF_Page_DrawImage(page, image_logo, 50, 700, 64, 64);
-
-    // ─────────────────────────────────────────────────────────────
-    // Paso 9: Iniciar el bloque de texto de la factura
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_Page_BeginText() inicia un bloque de texto. Todo el texto
-    // debe ir entre BeginText() y EndText(). Múltiples llamadas a
-    // ShowText() pueden hacerse dentro del mismo bloque.
+    // Datos de la empresa (columna derecha del encabezado)
+    HPDF_Page_SetFontAndSize(page, fontBold, 14);
     HPDF_Page_BeginText(page);
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 10: Escribir los datos del encabezado
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_Page_MoveTextPos() mueve el cursor de texto a una posición
-    // relativa (dx, dy) desde la posición actual.
-    // Se usa (200, 700) para posicionar el texto al lado del logo.
-    HPDF_Page_MoveTextPos(page, 200, 700);
-    HPDF_Page_ShowText(page, "Datos de la empresa:");
+    double infoX = m + 70;
+    HPDF_Page_MoveTextPos(page, infoX, y - 5);
+    HPDF_Page_ShowText(page, invoice.company.name.c_str());
 
-    // Se mueve 20 puntos hacia abajo para la siguiente línea
-    HPDF_Page_MoveTextPos(page, 0, -20);
-    HPDF_Page_ShowText(page, "Dirección de la empresa");
+    HPDF_Page_SetFontAndSize(page, fontSmall, 8);
+    HPDF_Page_MoveTextPos(page, 0, -12);
+    std::string cuitStr = "CUIT: " + invoice.company.cuit;
+    HPDF_Page_ShowText(page, cuitStr.c_str());
 
-    HPDF_Page_MoveTextPos(page, 0, -20);
-    HPDF_Page_ShowText(page, "Fecha de factura: 01/05/2024");
+    HPDF_Page_MoveTextPos(page, 0, -10);
+    std::string ivaStr = "IVA: " + invoice.company.ivaCondition;
+    HPDF_Page_ShowText(page, ivaStr.c_str());
 
-    HPDF_Page_MoveTextPos(page, 0, -20);
-    HPDF_Page_ShowText(page, "Numero de factura: 001");
+    HPDF_Page_MoveTextPos(page, 0, -10);
+    HPDF_Page_ShowText(page, invoice.company.address.c_str());
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 11: Escribir los productos de la factura
-    // ─────────────────────────────────────────────────────────────
-    // Se deja un espacio adicional (40 puntos) antes de la lista de
-    // productos para separar visualmente el encabezado del detalle.
-    HPDF_Page_MoveTextPos(page, 0, -40);
-    HPDF_Page_ShowText(page, "Producto 1 - Precio: $100 - Cantidad: 2 - Subtotal: $200");
+    HPDF_Page_MoveTextPos(page, 0, -10);
+    std::string locStr = invoice.company.city + ", " + invoice.company.province;
+    HPDF_Page_ShowText(page, locStr.c_str());
 
-    HPDF_Page_MoveTextPos(page, 0, -20);
-    HPDF_Page_ShowText(page, "Producto 2 - Precio: $50 - Cantidad: 1 - Subtotal: $50");
+    HPDF_Page_MoveTextPos(page, 0, -10);
+    std::string telStr = "Tel: " + invoice.company.phone;
+    HPDF_Page_ShowText(page, telStr.c_str());
 
-    HPDF_Page_MoveTextPos(page, 0, -20);
-    HPDF_Page_ShowText(page, "Producto 3 - Precio: $75 - Cantidad: 3 - Subtotal: $225");
+    HPDF_Page_MoveTextPos(page, 0, -10);
+    std::string emailStr = "Email: " + invoice.company.email;
+    HPDF_Page_ShowText(page, emailStr.c_str());
 
-    HPDF_Page_MoveTextPos(page, 0, -20);
-    HPDF_Page_ShowText(page, "Producto 4 - Precio: $120 - Cantidad: 1 - Subtotal: $120");
-
-    HPDF_Page_MoveTextPos(page, 0, -20);
-    HPDF_Page_ShowText(page, "Producto 5 - Precio: $90 - Cantidad: 2 - Subtotal: $180");
-
-    // ─────────────────────────────────────────────────────────────
-    // Paso 12: Escribir el total general
-    // ─────────────────────────────────────────────────────────────
-    HPDF_Page_MoveTextPos(page, 0, -20);
-    HPDF_Page_ShowText(page, "Total: $775");
-
-    // ─────────────────────────────────────────────────────────────
-    // Paso 13: Finalizar el bloque de texto
-    // ─────────────────────────────────────────────────────────────
-    // Cierra el bloque de texto iniciado con BeginText().
-    // Después de esta llamada no se pueden escribir más textos sin
-    // iniciar un nuevo bloque.
     HPDF_Page_EndText(page);
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 14: Guardar el documento PDF en un archivo
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_SaveToFile() escribe el documento completo al archivo
-    // especificado. Si el archivo ya existe, lo sobrescribe.
-    // Devuelve HPDF_OK (0) si la operación fue exitosa.
-    if (HPDF_SaveToFile(pdf, filename.c_str()) != HPDF_OK) {
-        std::cerr << "ERROR: No se pudo guardar el archivo PDF\n";
+    // ═════════════════════════════════════════════════════════════
+    //  TÍTULO: FACTURA
+    // ═════════════════════════════════════════════════════════════
+    y -= 85;
+    HPDF_Page_SetFontAndSize(page, fontBold, 18);
+    HPDF_Page_BeginText(page);
+    std::string title = "FACTURA " + invoice.type;
+    HPDF_Page_MoveTextPos(page, m, y);
+    HPDF_Page_ShowText(page, title.c_str());
+
+    HPDF_Page_SetFontAndSize(page, fontSmall, 9);
+    HPDF_Page_MoveTextPos(page, 0, -14);
+    std::string nroStr = "Nro: " + generateInvoiceNumber(invoice);
+    HPDF_Page_ShowText(page, nroStr.c_str());
+    HPDF_Page_EndText(page);
+
+    // CAE (columna derecha)
+    HPDF_Page_SetFontAndSize(page, fontSmall, 8);
+    HPDF_Page_BeginText(page);
+    HPDF_Page_MoveTextPos(page, layout.pageW - m - 120, y + 5);
+    if (!invoice.cae.empty()) {
+        std::string caeStr = "CAE: " + invoice.cae;
+        HPDF_Page_ShowText(page, caeStr.c_str());
+        HPDF_Page_MoveTextPos(page, 0, -10);
+        std::string caeDue = "Vto. CAE: " + invoice.caeDueDate;
+        HPDF_Page_ShowText(page, caeDue.c_str());
+    }
+    HPDF_Page_EndText(page);
+
+    // ═════════════════════════════════════════════════════════════
+    //  LÍNEA SEPARADORA
+    // ═════════════════════════════════════════════════════════════
+    y -= 5;
+    HPDF_Page_SetLineWidth(page, 0.5);
+    HPDF_Page_MoveTo(page, m, y);
+    HPDF_Page_LineTo(page, layout.pageW - m, y);
+    HPDF_Page_Stroke(page);
+
+    // ═════════════════════════════════════════════════════════════
+    //  DATOS DEL CLIENTE
+    // ═════════════════════════════════════════════════════════════
+    y -= 18;
+    HPDF_Page_SetFontAndSize(page, fontBold, 10);
+    HPDF_Page_BeginText(page);
+    HPDF_Page_MoveTextPos(page, m, y);
+    HPDF_Page_ShowText(page, "DATOS DEL CLIENTE");
+    HPDF_Page_EndText(page);
+
+    y -= 15;
+    HPDF_Page_SetFontAndSize(page, fontSmall, 9);
+    HPDF_Page_BeginText(page);
+    HPDF_Page_MoveTextPos(page, m, y);
+    std::string cliName = "Cliente: " + invoice.client.name;
+    HPDF_Page_ShowText(page, cliName.c_str());
+
+    HPDF_Page_MoveTextPos(page, 0, -12);
+    std::string cliCuit = "CUIT/DNI: " + invoice.client.cuit;
+    HPDF_Page_ShowText(page, cliCuit.c_str());
+
+    HPDF_Page_MoveTextPos(page, 0, -12);
+    std::string cliIva = "IVA: " + invoice.client.ivaCondition;
+    HPDF_Page_ShowText(page, cliIva.c_str());
+
+    HPDF_Page_MoveTextPos(page, 0, -12);
+    HPDF_Page_ShowText(page, invoice.client.address.c_str());
+
+    HPDF_Page_MoveTextPos(page, 0, -12);
+    std::string cliLoc = invoice.client.city + ", " + invoice.client.province;
+    HPDF_Page_ShowText(page, cliLoc.c_str());
+    HPDF_Page_EndText(page);
+
+    // Fechas (columna derecha)
+    HPDF_Page_SetFontAndSize(page, fontSmall, 9);
+    HPDF_Page_BeginText(page);
+    HPDF_Page_MoveTextPos(page, layout.pageW - m - 100, y);
+    std::string fecEmision = "Emision: " + invoice.issueDate;
+    HPDF_Page_ShowText(page, fecEmision.c_str());
+    HPDF_Page_MoveTextPos(page, 0, -12);
+    std::string fecVto = "Vencimiento: " + invoice.dueDate;
+    HPDF_Page_ShowText(page, fecVto.c_str());
+    HPDF_Page_MoveTextPos(page, 0, -12);
+    std::string CBU = "CBU: 0000000000000000000000";
+    HPDF_Page_ShowText(page, CBU.c_str());
+    HPDF_Page_MoveTextPos(page, 0, -12);
+    std::string alias = "Alias: MI.EMPRESA.SRL";
+    HPDF_Page_ShowText(page, alias.c_str());
+    HPDF_Page_EndText(page);
+
+    // ── Cliente y fechas ──
+    // (Posición ajustada dinámicamente según cantidad de líneas)
+
+    // ═════════════════════════════════════════════════════════════
+    //  LÍNEA SEPARADORA
+    // ═════════════════════════════════════════════════════════════
+    y -= 72;
+    HPDF_Page_SetLineWidth(page, 0.5);
+    HPDF_Page_MoveTo(page, m, y);
+    HPDF_Page_LineTo(page, layout.pageW - m, y);
+    HPDF_Page_Stroke(page);
+
+    // ═════════════════════════════════════════════════════════════
+    //  TABLA: ENCABEZADO DE COLUMNAS
+    // ═════════════════════════════════════════════════════════════
+    double colDesc   = m;
+    double colQty    = colDesc + 230;
+    double colPrice  = colQty + 50;
+    double colIva    = colPrice + 65;
+    double colSubtot = colIva + 50;
+
+
+    y -= 15;
+    HPDF_Page_SetFontAndSize(page, fontBold, 9);
+
+    // Fondo del encabezado de tabla
+    HPDF_Page_SetRGBFill(page, 0.2, 0.2, 0.2);
+    HPDF_Page_MoveTo(page, m, y);
+    HPDF_Page_LineTo(page, layout.pageW - m, y);
+    HPDF_Page_LineTo(page, layout.pageW - m, y - 14);
+    HPDF_Page_LineTo(page, m, y - 14);
+    HPDF_Page_ClosePathFillStroke(page);
+
+    HPDF_Page_SetFontAndSize(page, fontBold, 9);
+    HPDF_Page_BeginText(page);
+    HPDF_Page_SetRGBFill(page, 1, 1, 1);
+    HPDF_Page_MoveTextPos(page, colDesc + 3, y - 10);
+    HPDF_Page_ShowText(page, "Descripcion");
+    HPDF_Page_MoveTextPos(page, colQty - colDesc, 0);
+    HPDF_Page_ShowText(page, "Cant.");
+    HPDF_Page_MoveTextPos(page, colPrice - colQty, 0);
+    HPDF_Page_ShowText(page, "P. Unit.");
+    HPDF_Page_MoveTextPos(page, colIva - colPrice, 0);
+    HPDF_Page_ShowText(page, "IVA %");
+    HPDF_Page_MoveTextPos(page, colSubtot - colIva, 0);
+    HPDF_Page_ShowText(page, "Subtotal");
+    HPDF_Page_EndText(page);
+
+    y -= 14;
+
+    // ── Filas de items ─────────────────────────────────────────
+    HPDF_Page_SetFontAndSize(page, fontSmall, 8);
+    HPDF_Page_SetRGBFill(page, 0, 0, 0);
+
+    for (size_t i = 0; i < invoice.items.size(); ++i) {
+        const auto& item = invoice.items[i];
+        y -= 13;
+
+        // Fondo alternado (zebra striping)
+        if (i % 2 == 0) {
+            HPDF_Page_SetRGBFill(page, 0.95, 0.95, 0.95);
+            HPDF_Page_MoveTo(page, m, y + 2);
+            HPDF_Page_LineTo(page, layout.pageW - m, y + 2);
+            HPDF_Page_LineTo(page, layout.pageW - m, y - 11);
+            HPDF_Page_LineTo(page, m, y - 11);
+            HPDF_Page_ClosePathFillStroke(page);
+            HPDF_Page_SetRGBFill(page, 0, 0, 0);
+        }
+
+        HPDF_Page_BeginText(page);
+        HPDF_Page_SetRGBFill(page, 0, 0, 0);
+        HPDF_Page_MoveTextPos(page, colDesc + 3, y - 10);
+
+        // Truncar descripción si es muy larga
+        std::string desc = item.description;
+        HPDF_Page_ShowText(page, desc.c_str());
+
+        HPDF_Page_MoveTextPos(page, colQty - colDesc, 0);
+        std::string qtyStr = std::to_string(item.quantity);
+        HPDF_Page_ShowText(page, qtyStr.c_str());
+
+        HPDF_Page_MoveTextPos(page, colPrice - colQty, 0);
+        HPDF_Page_ShowText(page, formatCurrency(item.unitPrice).c_str());
+
+        HPDF_Page_MoveTextPos(page, colIva - colPrice, 0);
+        std::ostringstream ivaSs;
+        ivaSs << std::fixed << std::setprecision(1) << item.ivaPercent << "%";
+        HPDF_Page_ShowText(page, ivaSs.str().c_str());
+
+        HPDF_Page_MoveTextPos(page, colSubtot - colIva, 0);
+        HPDF_Page_ShowText(page, formatCurrency(item.subtotal).c_str());
+
+        HPDF_Page_EndText(page);
+    }
+
+    // ═════════════════════════════════════════════════════════════
+    //  LÍNEA SEPARADORA FINAL TABLA
+    // ═════════════════════════════════════════════════════════════
+    y -= 5;
+    HPDF_Page_SetLineWidth(page, 0.5);
+    HPDF_Page_SetRGBFill(page, 0, 0, 0);
+    HPDF_Page_MoveTo(page, m, y);
+    HPDF_Page_LineTo(page, layout.pageW - m, y);
+    HPDF_Page_Stroke(page);
+
+    // ═════════════════════════════════════════════════════════════
+    //  TOTALES (columna derecha)
+    // ═════════════════════════════════════════════════════════════
+    double totalX = layout.pageW - m - 140;
+    y -= 18;
+
+    HPDF_Page_SetFontAndSize(page, fontSmall, 9);
+    HPDF_Page_BeginText(page);
+    HPDF_Page_MoveTextPos(page, totalX, y);
+
+    HPDF_Page_ShowText(page, "Subtotal Neto:");
+    HPDF_Page_MoveTextPos(page, 100, 0);
+    HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.subtotalNeto).c_str());
+    HPDF_Page_MoveTextPos(page, -100, -14);
+
+    if (invoice.taxes.iva21 > 0.01) {
+        HPDF_Page_ShowText(page, "IVA 21%:");
+        HPDF_Page_MoveTextPos(page, 100, 0);
+        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.iva21).c_str());
+        HPDF_Page_MoveTextPos(page, -100, -14);
+    }
+    if (invoice.taxes.iva105 > 0.01) {
+        HPDF_Page_ShowText(page, "IVA 10.5%:");
+        HPDF_Page_MoveTextPos(page, 100, 0);
+        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.iva105).c_str());
+        HPDF_Page_MoveTextPos(page, -100, -14);
+    }
+    if (invoice.taxes.iva27 > 0.01) {
+        HPDF_Page_ShowText(page, "IVA 27%:");
+        HPDF_Page_MoveTextPos(page, 100, 0);
+        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.iva27).c_str());
+        HPDF_Page_MoveTextPos(page, -100, -14);
+    }
+
+    if (invoice.taxes.percepcionIIBB > 0.01) {
+        HPDF_Page_ShowText(page, "Percepcion IIBB:");
+        HPDF_Page_MoveTextPos(page, 100, 0);
+        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.percepcionIIBB).c_str());
+        HPDF_Page_MoveTextPos(page, -100, -14);
+    }
+
+    if (invoice.taxes.otrosTributos > 0.01) {
+        HPDF_Page_ShowText(page, "Otros Tributos:");
+        HPDF_Page_MoveTextPos(page, 100, 0);
+        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.otrosTributos).c_str());
+        HPDF_Page_MoveTextPos(page, -100, -14);
+    }
+
+    // Línea separadora antes del total
+    HPDF_Page_SetRGBFill(page, 0.5, 0.5, 0.5);
+    HPDF_Page_MoveTextPos(page, 0, -3);
+    HPDF_Page_ShowText(page, "─────────────────────");
+    HPDF_Page_MoveTextPos(page, 0, -5);
+
+    // Total final en negrita
+    HPDF_Page_SetFontAndSize(page, fontBold, 11);
+    HPDF_Page_SetRGBFill(page, 0, 0, 0);
+    HPDF_Page_ShowText(page, "TOTAL:");
+    HPDF_Page_MoveTextPos(page, 100, 0);
+    HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.total).c_str());
+    HPDF_Page_EndText(page);
+
+    // ═════════════════════════════════════════════════════════════
+    //  OBSERVACIONES
+    // ═════════════════════════════════════════════════════════════
+    y -= 90;
+    if (!invoice.observations.empty()) {
+        HPDF_Page_SetFontAndSize(page, fontSmall, 8);
+        HPDF_Page_BeginText(page);
+        HPDF_Page_MoveTextPos(page, m, y);
+        HPDF_Page_ShowText(page, "Observaciones:");
+        HPDF_Page_MoveTextPos(page, 0, -10);
+        HPDF_Page_ShowText(page, invoice.observations.c_str());
+        HPDF_Page_EndText(page);
+        y -= 20;
+    }
+
+    // ═════════════════════════════════════════════════════════════
+    //  FOOTER: Datos de contacto
+    // ═════════════════════════════════════════════════════════════
+    y = 30;
+    HPDF_Page_SetLineWidth(page, 0.3);
+    HPDF_Page_MoveTo(page, m, y + 10);
+    HPDF_Page_LineTo(page, layout.pageW - m, y + 10);
+    HPDF_Page_Stroke(page);
+
+    HPDF_Page_SetFontAndSize(page, fontSmall, 7);
+    HPDF_Page_SetRGBFill(page, 0.4, 0.4, 0.4);
+    HPDF_Page_BeginText(page);
+    HPDF_Page_MoveTextPos(page, m, y);
+    std::string footer = invoice.company.name + " | CUIT: " + invoice.company.cuit;
+    footer += " | " + invoice.company.address;
+    footer += " | Tel: " + invoice.company.phone;
+    HPDF_Page_ShowText(page, footer.c_str());
+
+    HPDF_Page_MoveTextPos(page, 0, -9);
+    std::string footer2 = "Email: " + invoice.company.email + " | Web: " + invoice.company.website;
+    HPDF_Page_ShowText(page, footer2.c_str());
+    HPDF_Page_EndText(page);
+
+    // ═════════════════════════════════════════════════════════════
+    //  GUARDAR
+    // ═════════════════════════════════════════════════════════════
+    std::string outputPath = "outputs/" + generateInvoiceNumber(invoice) + ".pdf";
+    if (HPDF_SaveToFile(pdf, outputPath.c_str()) != HPDF_OK) {
+        std::cerr << "ERROR: No se pudo guardar " << outputPath << "\n";
         HPDF_Free(pdf);
         return false;
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // Paso 15: Liberar los recursos del documento
-    // ─────────────────────────────────────────────────────────────
-    // HPDF_Free() libera toda la memoria asociada al documento PDF,
-    // incluyendo páginas, fuentes, imágenes y el stream del archivo.
-    // Es obligatorio llamarla para evitar fugas de memoria.
     HPDF_Free(pdf);
-
+    std::cout << "Factura generada: " << outputPath << "\n";
     return true;
 }
