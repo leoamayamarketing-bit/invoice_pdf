@@ -4,7 +4,7 @@ Cliente Potencial S.A.
 30-11111111-1
 Av. Colón 500
 Córdoba
-Córdoba
+6
 +54 351 555-1234
 info@cliente.com
 P-2024-001
@@ -14,16 +14,16 @@ P-2024-001
 Desarrollo web full-stack
 1
 450000
-21
+1
 Hosting premium anual
 1
 60000
-0
+4
 Soporte técnico mensual
 12
 15000
-10.5
+2
 Transferencia bancaria / Mercado Pago
 15 días hábiles
 Presupuesto válido por 30 días. Incluye capacitación básica.
-s
+1

@@ -1,13 +1,14 @@
 1
 Consumidor Final
 DNI 12345678
-Consumidor Final
+3
 Calle Falsa 123
 CABA
-Buenos Aires
+1
 C1424ABC
 
-B
+
+2
 0002
 00001
 01/06/2026
@@ -18,12 +19,12 @@ CAE99999999999999
 Venta de producto generico
 5
 2500
-21
+1
 Servicio de reparacion
 1
 8000
-10.5
-n
+2
+2
 0
 Factura B sin IIBB.
-s
+1

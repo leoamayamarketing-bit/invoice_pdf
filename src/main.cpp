@@ -1,20 +1,10 @@
-/**
- * @file    main.cpp
- * @brief   Generador de documentos PDF — Facturas y Presupuestos
- *
- * Sistemas de facturación electrónica argentina y presupuestos.
- *
- * Uso:
- *   ./bin/app                   # Menú interactivo
- *   ./bin/app data/company.json # Con configuración custom
- */
-
 #include <iostream>
 #include <string>
 #include <vector>
 #include <sstream>
 #include <iomanip>
 #include <cstdlib>
+#include <ctime>
 #include "config.h"
 #include "invoice.h"
 #include "item.h"
@@ -40,6 +30,43 @@ static double inputDouble(const std::string& prompt) {
     std::string s = input(prompt);
     try { return std::stod(s); }
     catch (...) { return 0.0; }
+}
+
+static std::string todayDate() {
+    std::time_t t = std::time(nullptr);
+    std::tm* now = std::localtime(&t);
+    std::ostringstream oss;
+    oss << std::setw(2) << std::setfill('0') << now->tm_mday << "/"
+        << std::setw(2) << std::setfill('0') << (now->tm_mon + 1) << "/"
+        << (now->tm_year + 1900);
+    return oss.str();
+}
+
+static std::string todayPlusDays(int days) {
+    std::time_t t = std::time(nullptr) + days * 86400;
+    std::tm* now = std::localtime(&t);
+    std::ostringstream oss;
+    oss << std::setw(2) << std::setfill('0') << now->tm_mday << "/"
+        << std::setw(2) << std::setfill('0') << (now->tm_mon + 1) << "/"
+        << (now->tm_year + 1900);
+    return oss.str();
+}
+
+static int selectOption(const std::string& title,
+                        const std::vector<std::string>& opts,
+                        int defaultIdx = 0,
+                        bool allowCustom = false)
+{
+    std::cout << "  " << title << "\n\n";
+    for (size_t i = 0; i < opts.size(); ++i) {
+        std::cout << "    " << (i + 1) << " - " << opts[i] << "\n";
+    }
+    if (allowCustom)
+        std::cout << "    " << (opts.size() + 1) << " - Otro (escribir)\n";
+    std::cout << "\n";
+    int sel = inputInt("  Opcion [" + std::to_string(defaultIdx + 1) + "]: ");
+    if (sel < 1 || sel > (int)opts.size()) sel = defaultIdx + 1;
+    return sel - 1;
 }
 
 static double inputIVA(const std::string& prompt) {
@@ -94,21 +121,50 @@ static CompanyConfig loadConfig(int argc, char* argv[]) {
     return c;
 }
 
+static const std::vector<std::string> PROVINCIAS = {
+    "CABA", "Buenos Aires", "Catamarca", "Chaco", "Chubut",
+    "Cordoba", "Corrientes", "Entre Rios", "Formosa", "Jujuy",
+    "La Pampa", "La Rioja", "Mendoza", "Misiones", "Neuquen",
+    "Rio Negro", "Salta", "San Juan", "San Luis", "Santa Cruz",
+    "Santa Fe", "Santiago del Estero", "Tierra del Fuego", "Tucuman"
+};
+
+static const std::vector<std::string> IVA_CONDITIONS = {
+    "Responsable Inscripto",
+    "Monotributista",
+    "Consumidor Final",
+    "Exento",
+    "Sujeto Exento",
+};
+
+static const std::vector<std::string> TIPOS_FACTURA = {
+    "A", "B", "C", "E", "M"
+};
+
+static const std::vector<std::string> OPCIONES_SN = {
+    "Si", "No"
+};
+
 // ───────────────────────────────────────────────────────────────────────────
 //  FORMULARIO COMÚN: DATOS DEL CLIENTE
 // ───────────────────────────────────────────────────────────────────────────
 static void formCliente(ClientData& cli) {
     std::cout << "  ── DATOS DEL CLIENTE ──\n\n";
-    cli.name         = input("  Cliente: ");
-    cli.cuit         = input("  CUIT/DNI: ");
-    cli.ivaCondition = input("  Condicion IVA [Consumidor Final]: ");
-    cli.address      = input("  Domicilio: ");
-    cli.city         = input("  Ciudad: ");
-    cli.province     = input("  Provincia: ");
-    cli.postalCode   = input("  Codigo Postal: ");
-    cli.phone        = input("  Telefono: ");
-    cli.email        = input("  Email: ");
-    if (cli.ivaCondition.empty()) cli.ivaCondition = "Consumidor Final";
+    cli.name = input("  Cliente: ");
+    cli.cuit = input("  CUIT/DNI: ");
+
+    int ivaIdx = selectOption("Condicion IVA:", IVA_CONDITIONS, 2);
+    cli.ivaCondition = IVA_CONDITIONS[ivaIdx];
+
+    cli.address = input("  Domicilio: ");
+    cli.city = input("  Ciudad: ");
+
+    int provIdx = selectOption("Provincia:", PROVINCIAS, 1);
+    cli.province = PROVINCIAS[provIdx];
+
+    cli.postalCode = input("  Codigo Postal: ");
+    cli.phone = input("  Telefono: ");
+    cli.email = input("  Email: ");
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -119,12 +175,18 @@ static void formItems(ItemList& items) {
     int n = inputInt("\n  Cantidad de items: ");
     if (n <= 0) n = 1;
 
+    const std::vector<std::string> IVA_OPTS = {"21%", "10.5%", "27%", "0%"};
+    const double IVA_VALS[] = {21.0, 10.5, 27.0, 0.0};
+
     for (int i = 0; i < n; ++i) {
         std::cout << "\n  Item #" << (i + 1) << ":\n";
         std::string desc = input("    Descripcion: ");
         int qty   = inputInt("    Cantidad: ");
         double pr = inputDouble("    Precio Unitario ($): ");
-        double iva = inputIVA("    IVA % [21]: ");
+
+        int ivaIdx = selectOption("IVA:", IVA_OPTS, 0);
+        double iva = IVA_VALS[ivaIdx];
+
         if (qty <= 0) qty = 1;
         items.emplace_back(desc, qty, pr, iva);
     }
@@ -142,23 +204,31 @@ static void moduloFactura(const CompanyConfig& company) {
     inv.company = company;
     inv.client  = client;
 
-    inv.type          = input("  Tipo Factura [A]: ");
-    if (inv.type.empty()) inv.type = "A";
-    inv.pointOfSale   = input("  Punto de Venta [" + company.pointOfSale + "]: ");
+    int tipoIdx = selectOption("Tipo Factura:", TIPOS_FACTURA, 0);
+    inv.type = TIPOS_FACTURA[tipoIdx];
+
+    inv.pointOfSale = input("  Punto de Venta [" + company.pointOfSale + "]: ");
     if (inv.pointOfSale.empty()) inv.pointOfSale = company.pointOfSale;
+
     inv.invoiceNumber = input("  Numero Factura [00001]: ");
     if (inv.invoiceNumber.empty()) inv.invoiceNumber = "00001";
-    inv.issueDate     = input("  Fecha Emision [DD/MM/AAAA]: ");
-    inv.dueDate       = input("  Fecha Vencimiento [DD/MM/AAAA]: ");
-    inv.cae           = input("  CAE (opcional): ");
-    inv.caeDueDate    = input("  Vto. CAE (opcional): ");
+
+    std::string defToday = todayDate();
+    inv.issueDate = input("  Fecha Emision [" + defToday + "]: ");
+    if (inv.issueDate.empty()) inv.issueDate = defToday;
+
+    std::string defDue = todayPlusDays(30);
+    inv.dueDate = input("  Fecha Vencimiento [" + defDue + "]: ");
+    if (inv.dueDate.empty()) inv.dueDate = defDue;
+
+    inv.cae = input("  CAE (opcional): ");
+    inv.caeDueDate = input("  Vto. CAE (opcional): ");
 
     formItems(inv.items);
 
     std::cout << "\n  ── IMPUESTOS ADICIONALES ──\n\n";
-    inv.taxConfig.applyIIBB = true;
-    std::string iibb = input("  Aplicar percepcion IIBB? [S/n]: ");
-    if (iibb == "n" || iibb == "N") inv.taxConfig.applyIIBB = false;
+    int iibbIdx = selectOption("Aplicar percepcion IIBB?:", OPCIONES_SN, 1);
+    inv.taxConfig.applyIIBB = (iibbIdx == 0);
     if (inv.taxConfig.applyIIBB) {
         inv.taxConfig.iibbPercent = inputDouble("  % IIBB [3.0]: ");
         if (inv.taxConfig.iibbPercent <= 0) inv.taxConfig.iibbPercent = 3.0;
@@ -172,7 +242,6 @@ static void moduloFactura(const CompanyConfig& company) {
     inv.percepciones = inv.taxes.percepcionIIBB + inv.taxes.otrosTributos;
     inv.total        = inv.taxes.total;
 
-    // Resumen
     std::cout << "\n  ╔════════════════════════════════════╗\n";
     std::cout << "  ║        RESUMEN DE FACTURA          ║\n";
     std::cout << "  ╚════════════════════════════════════╝\n";
@@ -185,8 +254,8 @@ static void moduloFactura(const CompanyConfig& company) {
         std::cout << "  IIBB: $" << inv.taxes.percepcionIIBB << "\n";
     std::cout << "  TOTAL: $"     << inv.total << "\n\n";
 
-    std::string cf = input("  Generar factura? [S/n]: ");
-    if (cf == "n" || cf == "N") { std::cout << "  Cancelado.\n"; return; }
+    int confIdx = selectOption("Generar factura?:", OPCIONES_SN, 0);
+    if (confIdx == 1) { std::cout << "  Cancelado.\n"; return; }
 
     if (!generateInvoicePDF(inv))
         std::cerr << "ERROR: No se pudo generar la factura\n";
@@ -202,27 +271,35 @@ static void moduloPresupuesto(const CompanyConfig& company) {
     q.company = company;
 
     std::cout << "\n  ── TIPO DE DOCUMENTO ──\n\n";
-    std::string t = input("  Tipo [PRESUPUESTO]: ");
+    std::string t = input("  Titulo [PRESUPUESTO]: ");
     q.title = t.empty() ? "PRESUPUESTO" : t;
 
     std::cout << "\n  ── DATOS DEL CLIENTE ──\n\n";
-    q.client.name     = input("  Cliente: ");
-    q.client.cuit     = input("  CUIT/DNI (opcional): ");
-    q.client.address  = input("  Domicilio: ");
-    q.client.city     = input("  Ciudad: ");
-    q.client.province = input("  Provincia: ");
-    q.client.phone    = input("  Telefono: ");
-    q.client.email    = input("  Email: ");
+    q.client.name = input("  Cliente: ");
+    q.client.cuit = input("  CUIT/DNI (opcional): ");
+    q.client.address = input("  Domicilio: ");
+    q.client.city = input("  Ciudad: ");
+
+    int provIdx = selectOption("Provincia:", PROVINCIAS, 1);
+    q.client.province = PROVINCIAS[provIdx];
+
+    q.client.phone = input("  Telefono: ");
+    q.client.email = input("  Email: ");
 
     std::cout << "\n  ── DATOS DEL PRESUPUESTO ──\n\n";
-    q.quoteNumber   = input("  Numero [P-0001]: ");
+    q.quoteNumber = input("  Numero [P-0001]: ");
     if (q.quoteNumber.empty()) q.quoteNumber = "P-0001";
-    q.issueDate     = input("  Fecha Emision [DD/MM/AAAA]: ");
-    q.validityDate  = input("  Valido hasta [DD/MM/AAAA]: ");
+
+    std::string defToday = todayDate();
+    q.issueDate = input("  Fecha Emision [" + defToday + "]: ");
+    if (q.issueDate.empty()) q.issueDate = defToday;
+
+    std::string defVal = todayPlusDays(30);
+    q.validityDate = input("  Valido hasta [" + defVal + "]: ");
+    if (q.validityDate.empty()) q.validityDate = defVal;
 
     formItems(q.items);
 
-    // Cálculo de totales
     q.subtotal = 0;
     q.ivaTotal = 0;
     for (const auto& item : q.items) {
@@ -232,11 +309,10 @@ static void moduloPresupuesto(const CompanyConfig& company) {
     q.total = q.subtotal + q.ivaTotal;
 
     std::cout << "\n  ── TERMINOS Y CONDICIONES ──\n\n";
-    q.paymentTerms  = input("  Forma de pago: ");
-    q.deliveryTime  = input("  Plazo de entrega: ");
-    q.observations  = input("  Observaciones: ");
+    q.paymentTerms = input("  Forma de pago: ");
+    q.deliveryTime = input("  Plazo de entrega: ");
+    q.observations = input("  Observaciones: ");
 
-    // Resumen
     std::cout << "\n  ╔════════════════════════════════════╗\n";
     std::cout << "  ║     RESUMEN DE PRESUPUESTO         ║\n";
     std::cout << "  ╚════════════════════════════════════╝\n";
@@ -247,8 +323,8 @@ static void moduloPresupuesto(const CompanyConfig& company) {
         std::cout << "  IVA: $"    << q.ivaTotal << "\n";
     std::cout << "  TOTAL: $"     << q.total << "\n\n";
 
-    std::string cf = input("  Generar presupuesto? [S/n]: ");
-    if (cf == "n" || cf == "N") { std::cout << "  Cancelado.\n"; return; }
+    int confIdx = selectOption("Generar presupuesto?:", OPCIONES_SN, 0);
+    if (confIdx == 1) { std::cout << "  Cancelado.\n"; return; }
 
     if (!generateQuotePDF(q))
         std::cerr << "ERROR: No se pudo generar el presupuesto\n";
@@ -266,10 +342,10 @@ int main(int argc, char* argv[]) {
     std::cout << "  Seleccione tipo de documento:\n\n";
     std::cout << "    1 - FACTURA (validez fiscal)\n";
     std::cout << "    2 - PRESUPUESTO / COTIZACION (sin validez fiscal)\n\n";
-    std::string opt = input("  Opcion [1]: ");
-    if (opt.empty()) opt = "1";
+    int opt = inputInt("  Opcion [1]: ");
+    if (opt < 1 || opt > 2) opt = 1;
 
-    if (opt == "2") {
+    if (opt == 2) {
         moduloPresupuesto(company);
     } else {
         moduloFactura(company);

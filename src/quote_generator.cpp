@@ -160,26 +160,26 @@ bool generateQuotePDF(const QuoteData& quote) {
     HPDF_Page_ShowText(page, "Total");
     HPDF_Page_EndText(page);
 
-    y -= 14;
+    y -= 16;
     HPDF_Page_SetRGBFill(page, 0, 0, 0);
     HPDF_Page_SetFontAndSize(page, fn, 8);
 
     for (size_t i = 0; i < quote.items.size(); ++i) {
         const auto& item = quote.items[i];
-        y -= 13;
+        y -= 20;
 
         if (i % 2 == 0) {
             HPDF_Page_SetRGBFill(page, 0.95, 0.95, 0.95);
             HPDF_Page_MoveTo(page, m, y + 2);
             HPDF_Page_LineTo(page, 612 - m, y + 2);
-            HPDF_Page_LineTo(page, 612 - m, y - 11);
-            HPDF_Page_LineTo(page, m, y - 11);
+            HPDF_Page_LineTo(page, 612 - m, y - 18);
+            HPDF_Page_LineTo(page, m, y - 18);
             HPDF_Page_ClosePathFillStroke(page);
         }
 
         HPDF_Page_SetRGBFill(page, 0, 0, 0);
         HPDF_Page_BeginText(page);
-        HPDF_Page_MoveTextPos(page, cDesc + 3, y - 10);
+        HPDF_Page_MoveTextPos(page, cDesc + 3, y - 12);
         HPDF_Page_ShowText(page, item.description.c_str());
         HPDF_Page_MoveTextPos(page, cQty - cDesc, 0);
         HPDF_Page_ShowText(page, std::to_string(item.quantity).c_str());
@@ -195,31 +195,40 @@ bool generateQuotePDF(const QuoteData& quote) {
     }
 
     // ═══════════════════════════════════════════════════════════
+    //  LÍNEA SEPARADORA
+    // ═══════════════════════════════════════════════════════════
+    y -= 22;
+    HPDF_Page_SetLineWidth(page, 0.5);
+    HPDF_Page_MoveTo(page, m, y);
+    HPDF_Page_LineTo(page, 612 - m, y);
+    HPDF_Page_Stroke(page);
+
+    // ═══════════════════════════════════════════════════════════
     //  TOTALES
     // ═══════════════════════════════════════════════════════════
-    y -= 18;
-    double tx = 612 - m - 130;
+    y -= 28;
+    double tx = 612 - m - 145;
     HPDF_Page_SetFontAndSize(page, fn, 9);
     HPDF_Page_BeginText(page);
     HPDF_Page_MoveTextPos(page, tx, y);
-    HPDF_Page_ShowText(page, "Subtotal:");
-    HPDF_Page_MoveTextPos(page, 100, 0);
-    HPDF_Page_ShowText(page, fmtCurrency(quote.subtotal).c_str());
-    HPDF_Page_MoveTextPos(page, -100, -14);
 
-    if (quote.ivaTotal > 0.01) {
-        HPDF_Page_ShowText(page, "IVA:");
-        HPDF_Page_MoveTextPos(page, 100, 0);
-        HPDF_Page_ShowText(page, fmtCurrency(quote.ivaTotal).c_str());
-        HPDF_Page_MoveTextPos(page, -100, -14);
-    }
+    auto totalLine = [&](const std::string& label, double value) {
+        HPDF_Page_ShowText(page, label.c_str());
+        HPDF_Page_MoveTextPos(page, 110, 0);
+        HPDF_Page_ShowText(page, fmtCurrency(value).c_str());
+        HPDF_Page_MoveTextPos(page, -110, -15);
+    };
+
+    totalLine("Subtotal:", quote.subtotal);
+
+    if (quote.ivaTotal > 0.01) totalLine("IVA:", quote.ivaTotal);
 
     HPDF_Page_SetFontAndSize(page, fb, 11);
-    HPDF_Page_MoveTextPos(page, 0, -3);
+    HPDF_Page_MoveTextPos(page, 0, -4);
     HPDF_Page_ShowText(page, "─────────────────────");
-    HPDF_Page_MoveTextPos(page, 0, -5);
+    HPDF_Page_MoveTextPos(page, 0, -6);
     HPDF_Page_ShowText(page, "TOTAL:");
-    HPDF_Page_MoveTextPos(page, 100, 0);
+    HPDF_Page_MoveTextPos(page, 110, 0);
     HPDF_Page_ShowText(page, fmtCurrency(quote.total).c_str());
     HPDF_Page_EndText(page);
 
@@ -279,7 +288,10 @@ bool generateQuotePDF(const QuoteData& quote) {
     HPDF_Page_EndText(page);
 
     // ── Guardar ─────────────────────────────────────────────
-    std::string out = "outputs/" + quote.quoteNumber + ".pdf";
+    std::string qn = quote.quoteNumber;
+    if (qn.empty()) qn = "P-0001";
+    if (qn.find("P-") != 0) qn = "P-" + qn;
+    std::string out = "outputs/" + qn + ".pdf";
     if (HPDF_SaveToFile(pdf, out.c_str()) != HPDF_OK) {
         std::cerr << "ERROR: No se pudo guardar " << out << "\n";
         HPDF_Free(pdf);

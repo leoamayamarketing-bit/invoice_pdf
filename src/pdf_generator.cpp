@@ -14,7 +14,7 @@ static std::string formatCurrency(double value) {
 }
 
 static std::string generateInvoiceNumber(const InvoiceData& inv) {
-    return inv.pointOfSale + "-" + inv.invoiceNumber;
+    return inv.type + "-" + inv.invoiceNumber;
 }
 
 bool generateInvoicePDF(const InvoiceData& invoice, const PageLayout& layout) {
@@ -242,7 +242,7 @@ bool generateInvoicePDF(const InvoiceData& invoice, const PageLayout& layout) {
     HPDF_Page_ShowText(page, "Subtotal");
     HPDF_Page_EndText(page);
 
-    y -= 14;
+    y -= 16;
 
     // ── Filas de items ─────────────────────────────────────────
     HPDF_Page_SetFontAndSize(page, fontSmall, 8);
@@ -250,22 +250,22 @@ bool generateInvoicePDF(const InvoiceData& invoice, const PageLayout& layout) {
 
     for (size_t i = 0; i < invoice.items.size(); ++i) {
         const auto& item = invoice.items[i];
-        y -= 13;
+        y -= 20;
 
         // Fondo alternado (zebra striping)
         if (i % 2 == 0) {
             HPDF_Page_SetRGBFill(page, 0.95, 0.95, 0.95);
             HPDF_Page_MoveTo(page, m, y + 2);
             HPDF_Page_LineTo(page, layout.pageW - m, y + 2);
-            HPDF_Page_LineTo(page, layout.pageW - m, y - 11);
-            HPDF_Page_LineTo(page, m, y - 11);
+            HPDF_Page_LineTo(page, layout.pageW - m, y - 18);
+            HPDF_Page_LineTo(page, m, y - 18);
             HPDF_Page_ClosePathFillStroke(page);
             HPDF_Page_SetRGBFill(page, 0, 0, 0);
         }
 
         HPDF_Page_BeginText(page);
         HPDF_Page_SetRGBFill(page, 0, 0, 0);
-        HPDF_Page_MoveTextPos(page, colDesc + 3, y - 10);
+        HPDF_Page_MoveTextPos(page, colDesc + 3, y - 12);
 
         // Truncar descripción si es muy larga
         std::string desc = item.description;
@@ -292,7 +292,7 @@ bool generateInvoicePDF(const InvoiceData& invoice, const PageLayout& layout) {
     // ═════════════════════════════════════════════════════════════
     //  LÍNEA SEPARADORA FINAL TABLA
     // ═════════════════════════════════════════════════════════════
-    y -= 5;
+    y -= 22;
     HPDF_Page_SetLineWidth(page, 0.5);
     HPDF_Page_SetRGBFill(page, 0, 0, 0);
     HPDF_Page_MoveTo(page, m, y);
@@ -302,62 +302,39 @@ bool generateInvoicePDF(const InvoiceData& invoice, const PageLayout& layout) {
     // ═════════════════════════════════════════════════════════════
     //  TOTALES (columna derecha)
     // ═════════════════════════════════════════════════════════════
-    double totalX = layout.pageW - m - 140;
-    y -= 18;
+    double totalX = layout.pageW - m - 145;
+    y -= 28;
 
     HPDF_Page_SetFontAndSize(page, fontSmall, 9);
     HPDF_Page_BeginText(page);
     HPDF_Page_MoveTextPos(page, totalX, y);
 
-    HPDF_Page_ShowText(page, "Subtotal Neto:");
-    HPDF_Page_MoveTextPos(page, 100, 0);
-    HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.subtotalNeto).c_str());
-    HPDF_Page_MoveTextPos(page, -100, -14);
+    auto totalLine = [&](const std::string& label, double value) {
+        HPDF_Page_ShowText(page, label.c_str());
+        HPDF_Page_MoveTextPos(page, 110, 0);
+        HPDF_Page_ShowText(page, formatCurrency(value).c_str());
+        HPDF_Page_MoveTextPos(page, -110, -15);
+    };
 
-    if (invoice.taxes.iva21 > 0.01) {
-        HPDF_Page_ShowText(page, "IVA 21%:");
-        HPDF_Page_MoveTextPos(page, 100, 0);
-        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.iva21).c_str());
-        HPDF_Page_MoveTextPos(page, -100, -14);
-    }
-    if (invoice.taxes.iva105 > 0.01) {
-        HPDF_Page_ShowText(page, "IVA 10.5%:");
-        HPDF_Page_MoveTextPos(page, 100, 0);
-        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.iva105).c_str());
-        HPDF_Page_MoveTextPos(page, -100, -14);
-    }
-    if (invoice.taxes.iva27 > 0.01) {
-        HPDF_Page_ShowText(page, "IVA 27%:");
-        HPDF_Page_MoveTextPos(page, 100, 0);
-        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.iva27).c_str());
-        HPDF_Page_MoveTextPos(page, -100, -14);
-    }
+    totalLine("Subtotal Neto:", invoice.taxes.subtotalNeto);
 
-    if (invoice.taxes.percepcionIIBB > 0.01) {
-        HPDF_Page_ShowText(page, "Percepcion IIBB:");
-        HPDF_Page_MoveTextPos(page, 100, 0);
-        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.percepcionIIBB).c_str());
-        HPDF_Page_MoveTextPos(page, -100, -14);
-    }
-
-    if (invoice.taxes.otrosTributos > 0.01) {
-        HPDF_Page_ShowText(page, "Otros Tributos:");
-        HPDF_Page_MoveTextPos(page, 100, 0);
-        HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.otrosTributos).c_str());
-        HPDF_Page_MoveTextPos(page, -100, -14);
-    }
+    if (invoice.taxes.iva21 > 0.01) totalLine("IVA 21%:", invoice.taxes.iva21);
+    if (invoice.taxes.iva105 > 0.01) totalLine("IVA 10.5%:", invoice.taxes.iva105);
+    if (invoice.taxes.iva27 > 0.01) totalLine("IVA 27%:", invoice.taxes.iva27);
+    if (invoice.taxes.percepcionIIBB > 0.01) totalLine("Percepcion IIBB:", invoice.taxes.percepcionIIBB);
+    if (invoice.taxes.otrosTributos > 0.01) totalLine("Otros Tributos:", invoice.taxes.otrosTributos);
 
     // Línea separadora antes del total
     HPDF_Page_SetRGBFill(page, 0.5, 0.5, 0.5);
-    HPDF_Page_MoveTextPos(page, 0, -3);
+    HPDF_Page_MoveTextPos(page, 0, -4);
     HPDF_Page_ShowText(page, "─────────────────────");
-    HPDF_Page_MoveTextPos(page, 0, -5);
+    HPDF_Page_MoveTextPos(page, 0, -6);
 
     // Total final en negrita
     HPDF_Page_SetFontAndSize(page, fontBold, 11);
     HPDF_Page_SetRGBFill(page, 0, 0, 0);
     HPDF_Page_ShowText(page, "TOTAL:");
-    HPDF_Page_MoveTextPos(page, 100, 0);
+    HPDF_Page_MoveTextPos(page, 110, 0);
     HPDF_Page_ShowText(page, formatCurrency(invoice.taxes.total).c_str());
     HPDF_Page_EndText(page);
 

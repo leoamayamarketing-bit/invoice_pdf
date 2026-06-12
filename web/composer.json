@@ -1,0 +1,10 @@
+{
+    "name": "leoamayamarketing-bit/invoice-pdf",
+    "description": "Sistema de facturación y presupuestos",
+    "require": {
+        "phpoffice/phpword": "^1.3"
+    },
+    "config": {
+        "vendor-dir": "vendor"
+    }
+}
