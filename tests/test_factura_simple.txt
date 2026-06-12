@@ -1,0 +1,30 @@
+1
+Consumidor Final
+DNI 12345678
+3
+Calle Falsa 123
+CABA
+1
+C1424ABC
+
+
+2
+0002
+00001
+01/06/2026
+01/07/2026
+CAE99999999999999
+30/07/2026
+2
+Venta de producto generico
+5
+2500
+1
+Servicio de reparacion
+1
+8000
+2
+2
+0
+Factura B sin IIBB.
+1

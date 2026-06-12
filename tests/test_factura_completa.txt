@@ -1,0 +1,39 @@
+1
+Cliente Mayorista S.A.
+30-99999999-9
+1
+Av. Rivadavia 4567
+CABA
+1
+C1424AAA
++54 11 7777-7777
+ventas@mayorista.com
+1
+0001
+00099
+15/06/2026
+15/07/2026
+CAE12345678901234
+14/08/2026
+4
+Servicio de consultoria IT mensual
+3
+45000
+1
+Equipamiento servidor Dell PowerEdge
+2
+285000
+2
+Licencia anual Microsoft 365 Business
+10
+12000
+1
+Servicio de soporte tecnico 24/7
+1
+95000
+3
+1
+3.5
+150.00
+Pago a 30 dias. Gracias por su confianza.
+1

@@ -1,0 +1,18 @@
+{
+  "company": {
+    "name": "Mi Empresa S.R.L.",
+    "cuit": "30-12345678-9",
+    "iva_condition": "Responsable Inscripto",
+    "address": "Av. Corrientes 1234, Piso 5",
+    "city": "CABA",
+    "province": "Buenos Aires",
+    "postal_code": "C1043AAZ",
+    "phone": "+54 11 1234-5678",
+    "email": "contacto@miempresa.com",
+    "website": "www.miempresa.com",
+    "point_of_sale": "0001",
+    "invoice_type": "A",
+    "logo": "assets/logo.png",
+    "background": "assets/fondo.png"
+  }
+}

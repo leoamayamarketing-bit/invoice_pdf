@@ -1,0 +1,29 @@
+2
+PRESUPUESTO
+Cliente Potencial S.A.
+30-11111111-1
+Av. Colón 500
+Córdoba
+6
++54 351 555-1234
+info@cliente.com
+P-2024-001
+01/06/2026
+01/07/2026
+3
+Desarrollo web full-stack
+1
+450000
+1
+Hosting premium anual
+1
+60000
+4
+Soporte técnico mensual
+12
+15000
+2
+Transferencia bancaria / Mercado Pago
+15 días hábiles
+Presupuesto válido por 30 días. Incluye capacitación básica.
+1
