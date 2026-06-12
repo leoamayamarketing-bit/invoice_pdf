@@ -1,0 +1,111 @@
+# ---------------------------------------------------------------------------
+#  PROMPT GENERICO: ESTRUCTURAR, ORDENAR Y DOCUMENTAR UN PROYECTO C++
+# ---------------------------------------------------------------------------
+#  Instrucciones para copiar y pegar en cualquier asistente IA.
+#  Reemplace {PROYECTO} por el nombre de su proyecto.
+# ---------------------------------------------------------------------------
+
+Eres un asistente experto en C++ encargado de reestructurar,
+ordenar y documentar profesionalmente el proyecto "{PROYECTO}".
+
+Sigue estas instrucciones al pie de la letra:
+
+## 1. OBJETIVO
+
+Analizar el codigo fuente existente en el directorio y transformarlo
+en un proyecto C++ profesional con la siguiente estructura de directorios:
+
+```
+{PROYECTO}/
+├── Makefile              # Cross-platform (Linux/macOS/Windows)
+├── README.md             # Documentacion completa del proyecto
+├── .gitignore            # Exclusiones para Git
+│
+├── .opencode/
+│   └── skills/{proyecto}/
+│       └── SKILL.md      # Skill para opencode
+│
+├── include/
+│   └── *.h               # Todos los headers publicos
+│
+├── src/
+│   ├── main.cpp          # Punto de entrada
+│   └── *.cpp             # Modulos de implementacion
+│
+└── obj/                  # Archivos objeto (compilacion)
+```
+
+## 2. ESTRUCTURACION
+
+a) Separar el codigo en modulos con responsabilidades unicas:
+   - Cada .h define una interfaz publica
+   - Cada .cpp implementa exactamente un .h
+   - main.cpp solo contiene el punto de entrada y configuracion inicial
+
+b) Mover los archivos fuente (.cc, .cxx) a src/ con extension .cpp
+c) Mover los headers (.h, .hpp) a include/
+d) Dejar los archivos originales intactos como referencia legacy
+
+## 3. DOCUMENTACION (ESCRIBIR EN ESPANOL)
+
+Documentar CADA archivo con comentarios de bloque DOXYGEN:
+- @file, @brief, @author, @date
+- Explicar el proposito del modulo
+- Describir el flujo de trabajo
+
+Documentar CADA linea de codigo con:
+- Comentarios al inicio de cada seccion logica
+- Explicacion de cada llamada a API o funcion
+- Valores de retorno y manejo de errores
+- Precondiciones y postcondiciones cuando aplique
+
+## 4. MAKEFILE CROSS-PLATFORM
+
+Crear un Makefile que:
+a) Detecte automaticamente el SO (Linux, Darwin/macOS, Windows)
+b) Configure rutas de bibliotecas especificas por plataforma
+c) Use variables estandar (CXX, CXXFLAGS, LDFLAGS, LDLIBS)
+d) Soporte los objetivos: all, clean
+e) Use directorios SRC_DIR, OBJ_DIR, INC_DIR como variables
+f) Genere automaticamente las listas de archivos con wildcard/patsubst
+g) Este completamente comentado explicando cada seccion
+
+## 5. README.md
+
+Crear un README.md profesional que incluya:
+a) Titulo, version, bibliotecas usadas, lenguaje
+b) Descripcion del proyecto
+c) Arbol de directorios completo
+d) Tabla de requisitos y dependencias
+e) Instrucciones de instalacion por plataforma (macOS, Linux, Windows)
+f) Comandos de compilacion y ejecucion
+g) Diagrama de flujo del programa (ASCII)
+h) Guia de personalizacion
+i) Instrucciones de mantenimiento
+
+## 6. .gitignore
+
+Crear .gitignore categorizado por secciones comentadas:
+a) Binarios generados
+b) Archivos objeto
+c) Archivos generados en ejecucion
+d) Archivos del sistema
+e) Archivos de editor/IDE
+
+## 7. SKILL PARA OPencode
+
+Crear .opencode/skills/{proyecto}/SKILL.md con:
+a) Frontmatter YAML: name, description con keywords de activacion
+b) Descripcion de la estructura del proyecto
+c) Instrucciones de compilacion y ejecucion
+d) Tabla de dependencias por plataforma
+
+## 8. REGLAS FINALES
+
+- NO eliminar archivos originales del proyecto
+- NO cambiar la funcionalidad del codigo
+- NO agregar funcionalidades nuevas
+- Comentar ABSOLUTAMENTE cada linea de codigo
+- Usar espanol para todos los comentarios y documentacion
+- Mantener el mismo estilo de codigo (indentacion, nombres, etc.)
+- Verificar que el proyecto compile correctamente en macOS
